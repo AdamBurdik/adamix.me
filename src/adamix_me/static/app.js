@@ -421,11 +421,174 @@ function setupGameOfLife() {
   });
 }
 
+/* ----- heatmaps ----- */
+
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+function isoDay(date) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function addDays(date, days) {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
+}
+
+function heatTooltip(seconds, date) {
+  const hours = seconds / 3600;
+  const dateText = date.toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+  if (hours <= 0) return `No hours on ${dateText}`;
+  const rounded = hours >= 10 ? Math.round(hours) : Math.round(hours * 10) / 10;
+  const unit = rounded === 1 ? "hour" : "hours";
+  return `${rounded} ${unit} on ${dateText}`;
+}
+
+function renderHeatmap(container, days) {
+  if (!container) return;
+  container.replaceChildren();
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const cutoff = addDays(today, -364);
+  const start = addDays(cutoff, -cutoff.getDay());
+
+  const columns = [];
+  for (
+    let weekStart = new Date(start);
+    weekStart <= today;
+    weekStart = addDays(weekStart, 7)
+  ) {
+    const column = [];
+    for (let day = 0; day < 7; day += 1) {
+      column.push(addDays(weekStart, day));
+    }
+    columns.push(column);
+  }
+
+  const values = [];
+  for (const column of columns) {
+    for (const date of column) {
+      if (date < cutoff || date > today) continue;
+      const value = Number(days && days[isoDay(date)]) || 0;
+      if (value > 0) values.push(value);
+    }
+  }
+  values.sort((a, b) => a - b);
+  const thresholds = values.length
+    ? [
+        values[Math.floor((values.length - 1) * 0.25)],
+        values[Math.floor((values.length - 1) * 0.5)],
+        values[Math.floor((values.length - 1) * 0.75)],
+      ]
+    : [0, 0, 0];
+
+  const levelFor = (value) => {
+    if (value <= 0) return 0;
+    if (value <= thresholds[0]) return 1;
+    if (value <= thresholds[1]) return 2;
+    if (value <= thresholds[2]) return 3;
+    return 4;
+  };
+
+  container.style.setProperty("--weeks", String(columns.length));
+
+  const months = document.createElement("div");
+  months.className = "heatmap-months";
+  let lastLabelColumn = -10;
+  columns.forEach((column, index) => {
+    const first = column.find(
+      (date) => date.getDate() === 1 && date >= cutoff && date <= today,
+    );
+    if (!first || index - lastLabelColumn < 3) return;
+    const label = document.createElement("span");
+    label.textContent = MONTH_NAMES[first.getMonth()];
+    label.style.gridColumn = `${index + 1} / span 2`;
+    months.append(label);
+    lastLabelColumn = index;
+  });
+
+  const body = document.createElement("div");
+  body.className = "heatmap-body";
+
+  const weekdays = document.createElement("div");
+  weekdays.className = "heatmap-weekdays";
+  [
+    [2, "Mon"],
+    [4, "Wed"],
+    [6, "Fri"],
+  ].forEach(([row, name]) => {
+    const label = document.createElement("span");
+    label.textContent = name;
+    label.style.gridRow = String(row);
+    weekdays.append(label);
+  });
+
+  const weeks = document.createElement("div");
+  weeks.className = "heatmap-weeks";
+  for (const column of columns) {
+    for (const date of column) {
+      const cell = document.createElement("span");
+      cell.className = "heatmap-cell";
+      if (date < cutoff || date > today) {
+        cell.classList.add("is-blank");
+        cell.setAttribute("aria-hidden", "true");
+      } else {
+        const seconds = Number(days && days[isoDay(date)]) || 0;
+        cell.classList.add(`level-${levelFor(seconds)}`);
+        cell.title = heatTooltip(seconds, date);
+      }
+      weeks.append(cell);
+    }
+  }
+
+  body.append(weekdays, weeks);
+  container.append(months, body);
+}
+
+async function loadHackatime() {
+  let data = { days: {}, total_seconds: 0 };
+  try {
+    data = await getJSON("/api/hackatime");
+  } catch {
+    data = { days: {}, total_seconds: 0 };
+  }
+  const days =
+    data && typeof data.days === "object" && data.days ? data.days : {};
+  const hours = Math.round((Number(data && data.total_seconds) || 0) / 3600);
+  const title = $("#hackatime-title");
+  if (title) {
+    title.textContent = `${hours.toLocaleString("en-US")} ${
+      hours === 1 ? "hour" : "hours"
+    } in the last year`;
+  }
+  renderHeatmap($("#hackatime-heatmap"), days);
+}
+
 /* ----- boot ----- */
 
 loadNowPlaying();
 loadTopTracks();
 loadActivity();
+loadHackatime();
+renderHeatmap($("#girls-heatmap"), {});
 setupDiscord();
 setupGameOfLife();
 

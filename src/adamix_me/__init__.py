@@ -9,7 +9,8 @@ import os
 import re
 import time
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,12 @@ GITHUB_BRANCH = os.getenv("ADAMIX_GITHUB_BRANCH", "main")
 GITHUB_LOG_PATH = os.getenv(
     "ADAMIX_LOG_PATH", "src/adamix_me/data/log.json"
 )
+
+HACKATIME_USER_ID = "61429"
+HACKATIME_SPANS_URL = (
+    f"https://hackatime.hackclub.com/api/v1/users/{HACKATIME_USER_ID}/heartbeats/spans"
+)
+HACKATIME_TTL = 600
 
 TOP_TRACKS_TTL = 300
 ACTIVITY_TTL = 600
@@ -517,6 +524,62 @@ def _format_event(event: dict[str, Any]) -> dict[str, Any] | None:
         item["_commit"] = commit_ref
         item["_repo"] = repo
     return item
+
+
+@app.get("/api/hackatime")
+async def hackatime():
+    cached = _cache_get("hackatime")
+    if cached is not None:
+        return cached
+
+    today = datetime.now(timezone.utc).date()
+    cutoff = today - timedelta(days=364)
+    start = today - timedelta(days=372)
+    end = today + timedelta(days=1)
+
+    try:
+        resp = await _client.get(
+            HACKATIME_SPANS_URL,
+            params={
+                "start_date": start.isoformat(),
+                "end_date": end.isoformat(),
+            },
+            headers={"User-Agent": USER_AGENT},
+        )
+        resp.raise_for_status()
+        spans = resp.json().get("spans") or []
+    except Exception:
+        return {"days": {}, "total_seconds": 0}
+
+    days: dict[str, float] = defaultdict(float)
+    total_seconds = 0.0
+    for span in spans:
+        if not isinstance(span, dict):
+            continue
+        start_time = span.get("start_time")
+        duration = span.get("duration")
+        if not isinstance(start_time, (int, float)):
+            continue
+        if not isinstance(duration, (int, float)):
+            end_time = span.get("end_time")
+            if not isinstance(end_time, (int, float)):
+                continue
+            duration = end_time - start_time
+        if duration <= 0:
+            continue
+        day = datetime.fromtimestamp(start_time, timezone.utc).date()
+        if day < start or day > today:
+            continue
+        days[day.isoformat()] += duration
+        if day >= cutoff:
+            total_seconds += duration
+
+    payload = {
+        "days": {day: round(seconds) for day, seconds in days.items()},
+        "total_seconds": round(total_seconds),
+    }
+    _cache_set("hackatime", payload, HACKATIME_TTL)
+    return payload
 
 
 class LogEntry(BaseModel):

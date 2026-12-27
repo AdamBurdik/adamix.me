@@ -16,7 +16,8 @@
   </head>
   <body class="page">
     <main class="layout">
-      <div class="top">
+      <div class="hero">
+        <div class="top">
         <div class="tile tile--top tile--left name">
           <h1 class="wordmark">adamix</h1>
         </div>
@@ -96,10 +97,86 @@
         </div>
       </div>
 
-      <section class="tile tile--left log" aria-label="Activity log">
-        <ul id="activity">
-          <li class="empty">loading…</li>
-        </ul>
+        <section class="tile tile--left log" aria-label="Activity log">
+          <ul id="activity">
+            <li class="empty">loading…</li>
+          </ul>
+        </section>
+      </div>
+
+      <section class="charts" aria-label="Stats">
+        <article class="heatmap-card">
+          <div class="heatmap-top">
+            <h2 class="heatmap-title" id="hackatime-title">
+              … hours in the last year
+            </h2>
+            <a
+              class="heatmap-link"
+              href="https://hackatime.hackclub.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              >Hackatime</a
+            >
+          </div>
+          <div class="heatmap-frame">
+            <div class="heatmap-scroll">
+              <div
+                class="heatmap-chart"
+                id="hackatime-heatmap"
+                role="img"
+                aria-label="Hackatime hours over the last year"
+              ></div>
+            </div>
+            <div class="heatmap-foot">
+              <a
+                class="heatmap-note"
+                href="https://hackatime.hackclub.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Learn how we count hours</a
+              >
+              <div class="heatmap-legend" aria-hidden="true">
+                <span>Less</span>
+                <span class="heatmap-cell level-0"></span>
+                <span class="heatmap-cell level-1"></span>
+                <span class="heatmap-cell level-2"></span>
+                <span class="heatmap-cell level-3"></span>
+                <span class="heatmap-cell level-4"></span>
+                <span>More</span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="heatmap-card heatmap-card--pink">
+          <div class="heatmap-top">
+            <h2 class="heatmap-title">
+              0 hours spent talking to girls in the last year
+            </h2>
+          </div>
+          <div class="heatmap-frame">
+            <div class="heatmap-scroll">
+              <div
+                class="heatmap-chart"
+                id="girls-heatmap"
+                role="img"
+                aria-label="0 hours spent talking to girls in the last year"
+              ></div>
+            </div>
+            <div class="heatmap-foot">
+              <span class="heatmap-note">Learn how we count contributions</span>
+              <div class="heatmap-legend" aria-hidden="true">
+                <span>Less</span>
+                <span class="heatmap-cell level-0"></span>
+                <span class="heatmap-cell level-1"></span>
+                <span class="heatmap-cell level-2"></span>
+                <span class="heatmap-cell level-3"></span>
+                <span class="heatmap-cell level-4"></span>
+                <span>More</span>
+              </div>
+            </div>
+          </div>
+        </article>
       </section>
     </main>
   </body>
