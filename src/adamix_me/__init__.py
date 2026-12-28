@@ -10,7 +10,7 @@ import re
 import time
 import xml.etree.ElementTree as ET
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -48,6 +48,17 @@ HACKATIME_SPANS_URL = (
     f"https://hackatime.hackclub.com/api/v1/users/{HACKATIME_USER_ID}/heartbeats/spans"
 )
 HACKATIME_TTL = 600
+
+MAL_USER = "AdamIx4644"
+MAL_LIST_URL = f"https://myanimelist.net/animelist/{MAL_USER}"
+MAL_TTL = 900
+MAL_MINUTES_PER_EPISODE = {
+    "TV": 24,
+    "OVA": 24,
+    "ONA": 24,
+    "Special": 24,
+    "Movie": 100,
+}
 
 TOP_TRACKS_TTL = 300
 ACTIVITY_TTL = 600
@@ -579,6 +590,146 @@ async def hackatime():
         "total_seconds": round(total_seconds),
     }
     _cache_set("hackatime", payload, HACKATIME_TTL)
+    return payload
+
+
+def _mal_date(value: Any) -> date | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.strptime(value, "%m-%d-%y").date()
+    except ValueError:
+        return None
+
+
+def _mal_season(value: Any) -> str | None:
+    started = _mal_date(value)
+    if started is None:
+        return None
+    if started.month == 12:
+        return f"Winter {started.year + 1}"
+    if started.month <= 3:
+        return f"Winter {started.year}"
+    if started.month <= 6:
+        return f"Spring {started.year}"
+    if started.month <= 9:
+        return f"Summer {started.year}"
+    return f"Fall {started.year}"
+
+
+def _mal_episode_label(first: int, last: int) -> str:
+    if last <= first:
+        return f"Ep {first}"
+    return f"Ep {first}–{last}"
+
+
+@app.get("/api/mal")
+async def mal():
+    cached = _cache_get("mal")
+    if cached is not None:
+        return cached
+
+    today = datetime.now(timezone.utc).date()
+    cutoff = today - timedelta(days=364)
+
+    try:
+        resp = await _client.get(
+            MAL_LIST_URL,
+            headers={"User-Agent": USER_AGENT},
+        )
+        resp.raise_for_status()
+        match = re.search(r'data-items="([^"]*)"', resp.text)
+        if not match:
+            return {"days": {}, "entries": {}, "total_seconds": 0}
+        items = json.loads(html.unescape(match.group(1)))
+    except Exception:
+        return {"days": {}, "entries": {}, "total_seconds": 0}
+
+    minutes_by_day: dict[str, float] = defaultdict(float)
+    entries_by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        try:
+            episodes = int(item.get("num_watched_episodes") or 0)
+        except (TypeError, ValueError):
+            continue
+        if episodes <= 0:
+            continue
+
+        title = item.get("anime_title") or "Unknown anime"
+        season = _mal_season(item.get("anime_start_date_string"))
+        media_type = item.get("anime_media_type_string") or "TV"
+        minutes = episodes * MAL_MINUTES_PER_EPISODE.get(media_type, 24)
+        start = _mal_date(item.get("start_date_string"))
+        finish = _mal_date(item.get("finish_date_string"))
+
+        def add_entry(
+            day: date, day_minutes: float, first: int, last: int
+        ) -> None:
+            key = day.isoformat()
+            minutes_by_day[key] += day_minutes
+            entries_by_day[key].append(
+                {
+                    "title": title,
+                    "season": season,
+                    "episode": _mal_episode_label(first, last),
+                    "minutes": day_minutes,
+                }
+            )
+
+        if start and finish and finish >= start:
+            span = (finish - start).days + 1
+            for offset in range(span):
+                day = start + timedelta(days=offset)
+                first = min(episodes, int(offset * episodes / span) + 1)
+                last = min(
+                    episodes,
+                    max(first, int((offset + 1) * episodes / span)),
+                )
+                add_entry(day, minutes / span, first, last)
+        elif finish:
+            add_entry(finish, minutes, 1, episodes)
+        else:
+            updated_at = item.get("updated_at")
+            if isinstance(updated_at, (int, float)):
+                day = datetime.fromtimestamp(
+                    updated_at, timezone.utc
+                ).date()
+                add_entry(day, minutes, 1, episodes)
+            else:
+                add_entry(today, minutes, 1, episodes)
+
+    window_start = cutoff.isoformat()
+    window_end = today.isoformat()
+    days = {
+        day: round(minutes * 60)
+        for day, minutes in minutes_by_day.items()
+        if window_start <= day <= window_end
+    }
+    entries = {}
+    for day, day_entries in entries_by_day.items():
+        if not (window_start <= day <= window_end):
+            continue
+        ordered = sorted(
+            day_entries,
+            key=lambda entry: (-entry["minutes"], entry["title"]),
+        )
+        entries[day] = [
+            {
+                "title": entry["title"],
+                "season": entry["season"],
+                "episode": entry["episode"],
+            }
+            for entry in ordered
+        ]
+    total_seconds = sum(days.values())
+    payload = {
+        "days": days,
+        "entries": entries,
+        "total_seconds": total_seconds,
+    }
+    _cache_set("mal", payload, MAL_TTL)
     return payload
 
 

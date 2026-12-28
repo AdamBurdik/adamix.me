@@ -598,6 +598,22 @@ button:focus-visible {
   background: #e5484d;
 }
 
+.heatmap-card--blue .heatmap-cell.level-1 {
+  background: #1f356b;
+}
+
+.heatmap-card--blue .heatmap-cell.level-2 {
+  background: #2e51a2;
+}
+
+.heatmap-card--blue .heatmap-cell.level-3 {
+  background: #4f7bd9;
+}
+
+.heatmap-card--blue .heatmap-cell.level-4 {
+  background: #86a8f5;
+}
+
 .heatmap-card--pink .heatmap-cell.level-1 {
   background: #672049;
 }
@@ -616,6 +632,20 @@ button:focus-visible {
 
 .heatmap-cell.is-blank {
   background: transparent;
+}
+
+.heatmap-tooltip {
+  position: fixed;
+  z-index: 10;
+  max-width: 320px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  background: #18181c;
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-line;
+  pointer-events: none;
 }
 
 .heatmap-foot {

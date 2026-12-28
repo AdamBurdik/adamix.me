@@ -448,22 +448,95 @@ function addDays(date, days) {
   return next;
 }
 
-function heatTooltip(seconds, date) {
+let heatTooltipNode = null;
+
+function getHeatTooltipNode() {
+  if (heatTooltipNode) return heatTooltipNode;
+  heatTooltipNode = document.createElement("div");
+  heatTooltipNode.className = "heatmap-tooltip";
+  heatTooltipNode.hidden = true;
+  document.body.append(heatTooltipNode);
+  return heatTooltipNode;
+}
+
+function positionHeatTooltip(event) {
+  const node = getHeatTooltipNode();
+  const pad = 12;
+  let x = event.clientX + pad;
+  let y = event.clientY + pad;
+  if (x + node.offsetWidth > window.innerWidth - 8) {
+    x = event.clientX - node.offsetWidth - pad;
+  }
+  if (y + node.offsetHeight > window.innerHeight - 8) {
+    y = event.clientY - node.offsetHeight - pad;
+  }
+  node.style.left = `${Math.max(8, x)}px`;
+  node.style.top = `${Math.max(8, y)}px`;
+}
+
+function showHeatTooltip(cell, event) {
+  const text = cell.dataset.tooltip;
+  if (!text) {
+    hideHeatTooltip();
+    return;
+  }
+  const node = getHeatTooltipNode();
+  if (node.textContent !== text) node.textContent = text;
+  node.hidden = false;
+  positionHeatTooltip(event);
+}
+
+function hideHeatTooltip() {
+  if (heatTooltipNode) heatTooltipNode.hidden = true;
+}
+
+function setupHeatTooltip(container) {
+  if (container.dataset.tooltipReady) return;
+  container.dataset.tooltipReady = "true";
+  container.addEventListener("mouseover", (event) => {
+    const cell = event.target.closest(".heatmap-cell");
+    if (!cell) {
+      hideHeatTooltip();
+      return;
+    }
+    showHeatTooltip(cell, event);
+  });
+  container.addEventListener("mousemove", (event) => {
+    const cell = event.target.closest(".heatmap-cell");
+    if (cell) positionHeatTooltip(event);
+  });
+  container.addEventListener("mouseleave", hideHeatTooltip);
+}
+
+function heatTooltip(seconds, date, entries) {
   const hours = seconds / 3600;
   const dateText = date.toLocaleDateString("en-US", {
     month: "long",
     day: "numeric",
     year: "numeric",
   });
-  if (hours <= 0) return `No hours on ${dateText}`;
-  const rounded = hours >= 10 ? Math.round(hours) : Math.round(hours * 10) / 10;
-  const unit = rounded === 1 ? "hour" : "hours";
-  return `${rounded} ${unit} on ${dateText}`;
+  const lines = [];
+  if (hours <= 0) {
+    lines.push(`No hours on ${dateText}`);
+  } else {
+    const rounded =
+      hours >= 10 ? Math.round(hours) : Math.round(hours * 10) / 10;
+    const unit = rounded === 1 ? "hour" : "hours";
+    lines.push(`${rounded} ${unit} on ${dateText}`);
+  }
+  if (Array.isArray(entries)) {
+    for (const entry of entries) {
+      const parts = [entry.title, entry.season, entry.episode].filter(Boolean);
+      if (parts.length) lines.push(parts.join(" · "));
+    }
+  }
+  return lines.join("\n");
 }
 
-function renderHeatmap(container, days) {
+function renderHeatmap(container, days, entries = {}) {
   if (!container) return;
   container.replaceChildren();
+  setupHeatTooltip(container);
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -551,9 +624,10 @@ function renderHeatmap(container, days) {
         cell.classList.add("is-blank");
         cell.setAttribute("aria-hidden", "true");
       } else {
-        const seconds = Number(days && days[isoDay(date)]) || 0;
+        const key = isoDay(date);
+        const seconds = Number(days && days[key]) || 0;
         cell.classList.add(`level-${levelFor(seconds)}`);
-        cell.title = heatTooltip(seconds, date);
+        cell.dataset.tooltip = heatTooltip(seconds, date, entries && entries[key]);
       }
       weeks.append(cell);
     }
@@ -582,12 +656,40 @@ async function loadHackatime() {
   renderHeatmap($("#hackatime-heatmap"), days);
 }
 
+function hoursLabel(hours) {
+  return `${hours.toLocaleString("en-US")} ${
+    hours === 1 ? "hour" : "hours"
+  }`;
+}
+
+async function loadMal() {
+  let data = { days: {}, total_seconds: 0 };
+  try {
+    data = await getJSON("/api/mal");
+  } catch {
+    data = { days: {}, total_seconds: 0 };
+  }
+  const days =
+    data && typeof data.days === "object" && data.days ? data.days : {};
+  const entries =
+    data && typeof data.entries === "object" && data.entries
+      ? data.entries
+      : {};
+  const hours = Math.round((Number(data && data.total_seconds) || 0) / 3600);
+  const title = $("#mal-title");
+  if (title) {
+    title.textContent = `${hoursLabel(hours)} watched in the last year`;
+  }
+  renderHeatmap($("#mal-heatmap"), days, entries);
+}
+
 /* ----- boot ----- */
 
 loadNowPlaying();
 loadTopTracks();
 loadActivity();
 loadHackatime();
+loadMal();
 renderHeatmap($("#girls-heatmap"), {});
 setupDiscord();
 setupGameOfLife();
