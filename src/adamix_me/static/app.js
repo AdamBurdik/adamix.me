@@ -685,12 +685,15 @@ async function loadMal() {
 
 /* ----- boot ----- */
 
+renderHeatmap($("#hackatime-heatmap"), {});
+renderHeatmap($("#mal-heatmap"), {});
+renderHeatmap($("#girls-heatmap"), {});
+
 loadNowPlaying();
 loadTopTracks();
 loadActivity();
 loadHackatime();
 loadMal();
-renderHeatmap($("#girls-heatmap"), {});
 setupDiscord();
 setupGameOfLife();
 
